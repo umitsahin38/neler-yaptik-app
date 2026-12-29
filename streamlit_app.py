@@ -210,11 +210,12 @@ def beklemede(i):
 
 
 def sirala(isler):
-    """Bitmemiş öncelikliler en üstte (son işaretlenen ilk), beklemedekiler en altta."""
+    """Bitmemiş öncelikliler en üstte (son işaretlenen ilk), sonra diğerleri, beklemedekiler, en altta bitenler."""
     isler = sorted(isler, key=lambda i: (i["eklendi"], i["id"]))
     ust = sorted((i for i in isler if i["oncelik"] and not i["bitti"]), key=lambda i: i["oncelik"], reverse=True)
     alt = [i for i in isler if beklemede(i)]
-    return ust + [i for i in isler if (not i["oncelik"] or i["bitti"]) and not beklemede(i)] + alt
+    biten = sorted((i for i in isler if i["bitti"]), key=lambda i: i["bitis"] or "", reverse=True)
+    return ust + [i for i in isler if not i["oncelik"] and not i["bitti"] and not beklemede(i)] + alt + biten
 
 
 # ---------- Görünüm ----------
