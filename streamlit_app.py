@@ -160,7 +160,11 @@ def isaretle(id_):
 
 
 def oncelik(id_, var):
-    alan(id_, oncelik=None if var else simdi())
+    alan(id_, **({"oncelik": None} if var else {"oncelik": simdi(), "bekle": None}))
+
+
+def beklet(id_, var):
+    alan(id_, **({"bekle": None} if var else {"bekle": simdi(), "oncelik": None}))
 
 
 def duzenle_ac(id_):
@@ -201,11 +205,16 @@ def tasi():
     return degistir(islem)
 
 
+def beklemede(i):
+    return bool(i.get("bekle")) and not i["bitti"]
+
+
 def sirala(isler):
-    """Bitmemiş öncelikliler en üstte (son işaretlenen ilk), gerisi yazıldığı sırada."""
+    """Bitmemiş öncelikliler en üstte (son işaretlenen ilk), beklemedekiler en altta."""
     isler = sorted(isler, key=lambda i: (i["eklendi"], i["id"]))
     ust = sorted((i for i in isler if i["oncelik"] and not i["bitti"]), key=lambda i: i["oncelik"], reverse=True)
-    return ust + [i for i in isler if not i["oncelik"] or i["bitti"]]
+    alt = [i for i in isler if beklemede(i)]
+    return ust + [i for i in isler if (not i["oncelik"] or i["bitti"]) and not beklemede(i)] + alt
 
 
 # ---------- Görünüm ----------
@@ -230,12 +239,14 @@ st.html("""<style>
 [class*=st-key-satir_] .stCheckbox label *{white-space:normal!important}
 [class*=st-key-satir_] .stCheckbox label p{font-size:18px;overflow-wrap:anywhere}
 [class*=st-key-satir_] .stCheckbox:has(input:checked) label p{color:#5f5a45;text-decoration:line-through #d3281c 2px}
-[class*=st-key-p0_] button,[class*=st-key-p1_] button,[class*=st-key-e_] button,[class*=st-key-x_] button{min-width:40px;min-height:40px;padding:0}
+[class*=st-key-p0_] button,[class*=st-key-p1_] button,[class*=st-key-b0_] button,[class*=st-key-b1_] button,[class*=st-key-e_] button,[class*=st-key-x_] button{min-width:40px;min-height:40px;padding:0}
 [class*=st-key-satir_onemli_]{background:#ffeb99;margin:0 -10px;padding-left:10px;padding-right:10px;width:calc(100% + 20px);max-width:none}
 [class*=st-key-satir_onemli_] .stCheckbox label p{font-weight:700}
-[class*=st-key-p0_] button{color:#8a8465}
+[class*=st-key-p0_] button,[class*=st-key-b0_] button{color:#8a8465}
+[class*=st-key-satir_bekle_]{background:#efebdc}
+[class*=st-key-satir_bekle_] .stCheckbox label p{color:#5f5a45}
 [class*=st-key-p1_] button{color:#d3281c}
-@media(max-width:480px){[class*=st-key-p0_] button,[class*=st-key-p1_] button,[class*=st-key-e_] button,[class*=st-key-x_] button{min-width:32px}[class*=st-key-satir_]{gap:0!important}}
+@media(max-width:480px){[class*=st-key-p0_] button,[class*=st-key-p1_] button,[class*=st-key-b0_] button,[class*=st-key-b1_] button,[class*=st-key-e_] button,[class*=st-key-x_] button{min-width:28px}[class*=st-key-satir_]{gap:0!important}}
 </style>""")
 
 s = st.session_state
@@ -299,6 +310,8 @@ elif biten == len(isler):
     durum = "hepsi bitti"
 else:
     durum = f"{len(isler)} işin {biten} tanesi bitti, {len(isler) - biten} kaldı"
+    if bekleyen := sum(map(beklemede, isler)):
+        durum += f" ({bekleyen} beklemede)"
 st.markdown(f"**{uzun} · {durum}**")
 
 if s.get("hata"):
@@ -315,7 +328,7 @@ with st.container(key="pad"):
     for i in isler:
         id_ = i["id"]
         onemli = bool(i["oncelik"]) and not i["bitti"]
-        with st.container(horizontal=True, vertical_alignment="center", key=f"satir_{'onemli_' if onemli else ''}{id_}"):
+        with st.container(horizontal=True, vertical_alignment="center", key=f"satir_{'onemli_' if onemli else 'bekle_' if beklemede(i) else ''}{id_}"):
             if s.duzenlenen == id_:
                 st.text_input("İşi düzenle", value=i["metin"], key=f"d_{id_}", max_chars=300,
                               label_visibility="collapsed")
@@ -323,6 +336,8 @@ with st.container(key="pad"):
                 continue
             s[f"c_{id_}"] = bool(i["bitti"])
             st.checkbox(duz(i["metin"]), key=f"c_{id_}", on_change=isaretle, args=(id_,), width="stretch")
+            if beklemede(i):
+                st.caption("Beklemede", width="content")
             if i["bitis"]:
                 st.caption(datetime.fromisoformat(i["bitis"]).astimezone(TZ).strftime("%H:%M"), width="content")
             elif i.get("ilk") and i["ilk"] < i["gun"]:
@@ -332,6 +347,9 @@ with st.container(key="pad"):
                 st.button("", icon=":material/star:", key=f"{'p1' if onemli else 'p0'}_{id_}", type="tertiary",
                           help="Önceliği kaldır" if onemli else "Önceliklendir, en üste taşı",
                           on_click=oncelik, args=(id_, onemli))
+                st.button("", icon=":material/pause:", key=f"{'b1' if beklemede(i) else 'b0'}_{id_}", type="tertiary",
+                          help="Beklemeden çıkar" if beklemede(i) else "Beklemeye al, en alta at",
+                          on_click=beklet, args=(id_, beklemede(i)))
             st.button("", icon=":material/edit:", key=f"e_{id_}", type="tertiary", help="Düzenle",
                       on_click=duzenle_ac, args=(id_,))
             st.button("", icon=":material/close:", key=f"x_{id_}", type="tertiary", help="Sil",
